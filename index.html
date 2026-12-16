@@ -287,7 +287,7 @@ select{color:#ceffec;background:#152934;padding:6px;border:1px solid #87c7b2}
 </section>
 <div id="hud" class="hidden">
   <div class="map-box"><div class="map-heading"><b>AURORA</b><span id="location">공격 시작 지점</span></div><canvas id="minimap" width="210" height="170"></canvas><div class="map-legend"><i></i> 아군 <i></i> 적 감지 </div></div>
-  <div id="ping"></div><div class="match-top"><b id="own-count"></b><b id="other-count"></b><div id="allies" class="team-portraits"></div><div class="scoreboard-top"><b id="score-ally">0</b><div><span id="round-label">ROUND 01</span><strong id="timer">0:18</strong><small id="side-label">공격</small></div><b id="score-enemy">0</b></div><div id="enemies" class="team-portraits enemy"></div></div>
+  <div id="ping"></div><div class="match-top"><b id="own-count"></b><b id="other-count"></b><div id="allies" class="team-portraits"></div><div class="scoreboard-top"><b id="score-ally">0</b><div><span id="round-label">ROUND 01</span><strong id="timer">0:10</strong><small id="side-label">공격</small></div><b id="score-enemy">0</b></div><div id="enemies" class="team-portraits enemy"></div></div>
   <div class="top-right"><span class="live-dot"></span> AURORA <b id="fps">— FPS</b></div><div id="killfeed"></div><button id="input-status" type="button">화면을 클릭하면 조작 시작</button>
   <div id="round-banner" class="hidden"><small id="round-result-sub"></small><strong id="round-result"></strong><span id="round-reason"></span><div id="round-detail"></div></div>
   <div id="feedback"><span id="action"></span><progress id="action-bar" max="1"></progress></div><div id="streak"></div><div id="strike"><span id="strike-zone"></span><strong id="strike-value"></strong><small id="strike-detail"></small></div><div id="crosshair"><i></i><i></i><i></i><i></i><em></em></div><div id="hitmarker" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
@@ -404,7 +404,9 @@ const weapons = {
  long:{name:'LONGSHOT',type:'저격 소총',price:4700,mag:5,reserve:15,damage:130,head:2.5,rate:1.15,reload:2.8,recoil:.04,spread:.018,range:120},
  side:{name:'KITE-9',type:'보조 권총',price:0,mag:12,reserve:48,damage:27,head:3.5,rate:.22,reload:1.4,recoil:.017,spread:.004,range:45}
 };
-const state = {screen:'lobby',phase:'lobby',paused:false,locked:false,inputActive:false,mouseMode:'free',round:1,score:[0,0],time:18,attacking:true,firstAttack:true,agent:0,credits:3800,kills:0,deaths:0,team:[],enemy:[],smokes:[],effects:[],walls:[],planted:false,spike:null,spikeTime:40,spikeSite:'',carrier:null,reveal:0,overload:0,gameTime:0,roundElapsed:0,interact:0,interactMode:'',roundResult:null,losses:0,sensitivity:0.5,aimGain:1,sound:true};
+// 구매 단계 길이(초). 단일 플레이와 멀티플레이어(호스트가 라운드 상태로 동기화) 모두 이 값 하나로 정한다.
+const BUY_TIME = 10;
+const state = {screen:'lobby',phase:'lobby',paused:false,locked:false,inputActive:false,mouseMode:'free',round:1,score:[0,0],time:BUY_TIME,attacking:true,firstAttack:true,agent:0,credits:3800,kills:0,deaths:0,team:[],enemy:[],smokes:[],effects:[],walls:[],planted:false,spike:null,spikeTime:40,spikeSite:'',carrier:null,reveal:0,overload:0,gameTime:0,roundElapsed:0,interact:0,interactMode:'',roundResult:null,losses:0,sensitivity:0.5,aimGain:1,sound:true};
 const p = {x:0,z:26,y:1.7,vY:0,yaw:0,pitch:0,hp:100,armor:0,alive:true,weapon:'arc',primary:'arc',inventory:{},lastShot:-10,reloading:0,shots:0,recoil:0,moving:0,crouch:false,grounded:true,kills:0,deaths:0,skillCharges:[2,1,1,1],cooldowns:[0,0,0,0],dash:0,damageFlash:0,hitFlash:0,bob:0,ads:false,aim:0,aimPhase:0,drift:0,kick:0,kickSide:0,rise:0,tilt:0,strafe:0,swayX:0,swayY:0,flinch:0,roll:0,queuedUntil:-1};
 // Independent game feel for each device. Aim phase runs in seconds, spread is
 // expressed as a radius on a plane one unit in front of the camera.
@@ -1521,7 +1523,7 @@ function startRound(){
  clearIncoming();state.shieldLostUntil=0;
  $('damage-vignette').style.opacity=$('hitmarker').style.opacity='0';
  state.mark=null;state.roundStats=newStats();state.trace=null;state.hitUntil=0;$('strike').style.opacity=$('streak').style.opacity='0';
- clearRoundEffects();state.phase='buy';state.time=18;state.roundElapsed=0;state.planted=false;state.spikeTime=40;state.spikeSite='';state.carrier=null;state.interact=0;state.interactMode='';state.reveal=0;state.overload=0;state.roundResult=null;state.spikeDropped=null;
+ clearRoundEffects();state.phase='buy';state.time=BUY_TIME;state.roundElapsed=0;state.planted=false;state.spikeTime=40;state.spikeSite='';state.carrier=null;state.interact=0;state.interactMode='';state.reveal=0;state.overload=0;state.roundResult=null;state.spikeDropped=null;
  state.attacking=state.round<=3?state.firstAttack:!state.firstAttack;
  // Own-team spawn side: the local player stands with its side, not team 0.
  const mpAtk=mp?(mp.myTeam===0?state.attacking:!state.attacking):state.attacking;
@@ -1645,7 +1647,10 @@ function surfaceImpact(hit,end){
  scene.add(mark);state.effects.push({mesh:mark,life:3,total:3});
 }
 function fire(dt=0){
- if(!p.alive||state.phase!=='combat'||p.reloading||state.interact>0||!canControl())return;
+ // 구매 단계(그리고 combat이 아닌 모든 단계)에는 아무도 발사할 수 없다:
+ // 여기서 막힌 발사는 탄약·소리·반동·조준 애니메이션 그 어느 것도 일으키지 않는다.
+ if(state.phase!=='combat')return;
+ if(!p.alive||p.reloading||state.interact>0||!canControl())return;
  if(p.weapon==='knife')return swingPrism();
  const w=weapons[p.weapon],inv=p.inventory[p.weapon],late=state.gameTime-p.lastShot-shotPeriod();
  if(late<-.000001)return;
@@ -2454,8 +2459,12 @@ function mpOnInput(msg,from){
  h.ads=!!k.aim;h.aiming=h.ads;h.crouch=!!k.ctrl;
  h.f=msg.f===1||msg.f===true;
  if(msg.buy===1)h.buyDone=true;
- if(Array.isArray(msg.hits))for(const hit of msg.hits)mpApplyHit(hit,h);
- if(Array.isArray(msg.fx))for(const f of msg.fx)mpApplyClientFx(f,h);
+ // 구매 단계에는 원격 플레이어의 사격 입력과 피해 보고를 적용하지 않는다.
+ // (mpApplyHit도 자체적으로 combat 단계만 허용한다 — 이중 잠금)
+ if(state.phase==='combat'){
+  if(Array.isArray(msg.hits))for(const hit of msg.hits)mpApplyHit(hit,h);
+  if(Array.isArray(msg.fx))for(const f of msg.fx)mpApplyClientFx(f,h);
+ }
 }
 function mpApplyHit(hit,shooter){
  if(state.phase!=='combat'||!hit||typeof hit.d!=='number'||!shooter||!shooter.alive)return;
