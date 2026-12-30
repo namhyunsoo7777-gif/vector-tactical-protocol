@@ -318,7 +318,7 @@ select{color:#ceffec;background:#152934;padding:6px;border:1px solid #87c7b2}
 <div id="viewport"></div>
 <div id="boot"><div class="brand">V<span>VECTOR</span></div><div class="boot-line"></div><small>INITIALIZING TACTICAL PROTOCOL</small></div>
 <section id="lobby" class="hidden">
-  <header class="topbar"><a class="brand" href="#">V<span>VECTOR<span class="brand-sub">TACTICAL PROTOCOL</span></span></a><nav><span class="nav-active">플레이</span><span id="agent-count">요원 5명</span><span>장비 5종</span></nav><div class="connection"><i></i> LOCAL OPERATIONS <b>01</b></div></header>
+  <header class="topbar"><a class="brand" href="#">V<span>VECTOR<span class="brand-sub">TACTICAL PROTOCOL</span></span></a><nav><span class="nav-active">플레이</span><span id="agent-count">요원 6명</span><span>장비 5종</span></nav><div class="connection"><i></i> LOCAL OPERATIONS <b>01</b></div></header>
   <div class="lobby-main"><div class="eyebrow"><span class="little-line"></span> EPISODE 01 / BREAKPOINT</div><h1>VECTOR<br>BREAKPOINT<span>.</span></h1><p class="intro" id="map-intro">해안 연구 기지 · 5 대 5 · 4선승 · 멀티플레이는 방장이 맵을 선택합니다.</p><div class="map-picker" id="map-picker" role="group" aria-label="맵 선택"></div>
   <div class="selection-title"><span>01 / 요원 선택</span><span id="agent-role">정찰 · 기동</span></div>
   <div id="agent-cards" class="agent-cards"></div>
@@ -467,7 +467,8 @@ const agents = [
  {name:'FLINT',ko:'플린트',role:'돌파 · 화력',color:'#ff8349',description:'충격 수류탄과 과부하 사격으로 방어선을 무너뜨리는 돌파 요원.',skills:[['Q','✦','충격 수류탄',2],['E','»','순간 가속',1],['C','▥','장벽 전개',1],['X','ϟ','과부하',1]]},
  {name:'VESPER',ko:'베스퍼',role:'통제 · 지원',color:'#b3b3f2',description:'장벽과 회복으로 팀을 지키고, 정찰 펄스로 적의 위치를 밝히는 지원 요원.',skills:[['Q','◉','안개 구체',2],['E','✚','광역 회복',1],['C','▥','장벽 전개',1],['X','⌖','정찰 펄스',1]]},
  {name:'JETT',ko:'제트',role:'기동 · 돌파',color:'#8fe8ff',description:'바람을 타고 사선을 파고들고, 바람 칼날로 남은 적을 마무리하는 기동 요원.',skills:[['Q','≋','상승 점프',2],['E','≫','단차 돌진',1],['C','◍','스모크 장벽',1],['X','❯','바람 칼날',1]]},
- {name:'NEON',ko:'네온',role:'질주 · 전격',color:'#4ec6ff',description:'번개 같은 질주로 전장을 누비고 감전 볼트로 적을 묶어두는 속도 요원.',skills:[['Q','⚡','감전 볼트',1],['E','➳','번개 슬라이드',1],['C','»','강화 질주',2],['X','✹','오버드라이브',1]]}
+ {name:'NEON',ko:'네온',role:'질주 · 전격',color:'#4ec6ff',description:'번개 같은 질주로 전장을 누비고 감전 볼트로 적을 묶어두는 속도 요원.',skills:[['Q','⚡','감전 볼트',1],['E','➳','번개 슬라이드',1],['C','»','강화 질주',2],['X','✹','오버드라이브',1]]},
+ {name:'ECHO',ko:'에코',role:'교란 · 지배',color:'#ff86ce',description:'32m 안의 적을 조준해 6초간 조종합니다. 본체는 무방비 상태이며 X로 복귀합니다.',skills:[['Q','◉','안개 구체',2],['E','»','순간 가속',1],['C','✚','회복 팩',1],['X','◎','의식 연결',1]]}
 ];
 const weapons = {
  knife:{name:'PRISM',type:'에너지 칼',mag:0,reserve:0,damage:50,range:2.35,rate:.52},
@@ -508,7 +509,7 @@ let selectedAgent = 0, menuAttack = true, fireHeld=false, lastTime=0, hudTick=0,
 let renderer, scene, camera, weaponScene, weaponCamera, gun, muzzle, gunParts={}, world, audio;
 let mouseDrag=false,lastPointer=null,pointerRequestPending=false;
 let wheelSum=0,wheelTime=-Infinity,lastFineStep=-Infinity;
-const gameKeys=new Set(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','KeyC','KeyX','KeyR','KeyF','KeyB','KeyH','KeyM','KeyG','KeyV','Digit1','Digit2','Digit3','Digit4','Digit5','Space','Tab','Enter','Escape','ShiftLeft','ShiftRight','ControlLeft','ControlRight','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
+const gameKeys=new Set(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','KeyC','KeyX','KeyR','KeyF','KeyB','KeyH','KeyM','KeyG','KeyV','Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Space','Tab','Enter','Escape','ShiftLeft','ShiftRight','ControlLeft','ControlRight','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
 const colliders=[], rayObjects=[], surfaceDetails=[], raycaster=new THREE.Raycaster(), matCache=new Map();
 const MAP={minX:-42,maxX:42,minZ:-32,maxZ:32};
 const sites=[{name:'A',x:-25,z:-16},{name:'B',x:25,z:-16}];
@@ -520,7 +521,8 @@ const suits=[
  {shell:0xde5523,mid:0x482d31,rim:0xffbb55,hard:0xffecd1,cloth:0xaa3928},
  {shell:0xdcd4ff,mid:0x403268,rim:0xc9a1ff,hard:0xfffaf5,cloth:0x8058cb},
  {shell:0x77c9de,mid:0x1f3f5c,rim:0xaef2ff,hard:0xeafcff,cloth:0x2e7fb5},
- {shell:0x35b6ff,mid:0x122a4e,rim:0x8be9ff,hard:0xe6ffff,cloth:0x1560c9}
+ {shell:0x35b6ff,mid:0x122a4e,rim:0x8be9ff,hard:0xe6ffff,cloth:0x1560c9},
+ {shell:0xfab9dd,mid:0x392147,rim:0xff86ce,hard:0xffeefc,cloth:0x702d66}
 ];
 // Engine indices stay host-relative, even at halftime. Only presentation is viewer-relative.
 const localTeam=()=>mp?.myTeam??0;
@@ -576,6 +578,7 @@ function makeOperator(type,team=-1,variant=0){
  const root=new THREE.Group(),hips=joint(root,0,.94),body=joint(hips,0,.09),head=joint(body,0,.63);
  const palette=team<0?suits[type]:teamStyle(team),heavy=type===1,scout=type===0||type===3,wing=type===2;
  const {hard,mid:base,shell:col,rim:accent,cloth}=palette;
+ if(type===5)for(const sign of [-1,1])slab(head,accent,sign*.165,.14,0,.04,.27,.06,-sign*.48);
  const width=heavy?.285:(type===3?.209:(type===4?.203:scout?.226:.218));
  const r={root,hips,body,head,type,arms:[],legs:[],tails:[],stride:variant*1.27,run:0,aim:0,work:0,hit:0,kick:0,fall:0,lean:0,strafe:0};
  shell(hips,ink,[[-.105,.16,.105],[-.04,.212,.14],[.095,.18,.12]]);
@@ -886,6 +889,7 @@ function portraitSVG(agent,index){
  '<circle cx="50" cy="37" r="33" fill="none" stroke="currentColor" stroke-width="3"/><path fill="#d5ccff" d="M22 43 28 24 52 12 72 25 79 52 51 75Z"/><path fill="#362850" d="M26 40 48 31 76 39 68 54 49 57 34 52Z"/><path fill="currentColor" d="m32 41 15 4-4 3-10-3Zm22 4 15-4-3 5-10 2Z"/><path fill="#fff" d="m29 47 20 7 23-7-20 27Zm-3 9L10 16l9 33Zm45 1 18-42-7 34Z"/>',
  '<path fill="#dff4ff" d="M24 58 28 26 52 12 74 26 78 60 60 76 34 72Z"/><path fill="#123148" d="m30 40 20 6 20-6-3 10-16 3-18-3Z"/><path fill="currentColor" d="m34 42 14 4 16-4-2 5-13 2-14-2Z"/><path stroke="#4ec6ff" stroke-width="4" d="M14 46l10-8m52 8-10-8"/>',
  '<circle cx="50" cy="38" r="31" fill="none" stroke="currentColor" stroke-width="3"/><path fill="#e8f6ff" d="M30 40 40 20 62 14 76 34 68 62 44 72 26 58Z"/><path fill="currentColor" d="m52 22-10 18h9l-4 14 14-20h-9l6-12Z"/><path fill="#0e2038" d="m32 44 18 6 18-6-4 8-14 3-16-4Z"/>',
+ '<path fill="currentColor" d="M10 14 35 28 50 12 65 28 90 14 77 60 50 81 23 60Z"/><path fill="#24122f" d="M15 42Q50 12 85 42Q50 78 15 42"/><circle cx="50" cy="43" r="12" fill="currentColor"/><circle cx="50" cy="43" r="6" fill="#24122f"/>',
  ][index];
  return '<svg viewBox="0 0 100 110" style="color:'+c+'" aria-hidden="true"><path fill="#142132" d="m4 110 7-35 22-14h34l24 16 9 33Z"/><path fill="currentColor" d="M7 102 8 76 27 66 42 85 21 79Zm87-1-3-26-17-9-14 19 20-6Z"/>'+helmet+'<path fill="currentColor" d="m50 81 7 7-7 7-7-7Z"/></svg>';
 }
@@ -1129,7 +1133,7 @@ function onKeyDown(e){
  if(champOpen){
   if(code==='KeyH')closeChampionSelect();
   else if(code==='KeyB')openShop();
-  else if(/^Digit[1-5]$/.test(code)){selectChampion(+code.slice(-1)-1);closeChampionSelect();}
+  else if(/^Digit[1-6]$/.test(code)){selectChampion(+code.slice(-1)-1);closeChampionSelect();}
   return; // Enter and every other key leave the countdown untouched.
  }
  if(code==='KeyH'){openChampionSelect();return;}
@@ -1140,7 +1144,7 @@ function onKeyDown(e){
  keys.add(code);
  if(code==='Tab'){renderScoreboard();show('scoreboard');return;}
  if(code==='KeyM'){$('minimap').parentElement.classList.toggle('expanded');return;}
- if(!p.alive)return;
+ if(!p.alive||involved()&&!['KeyQ','KeyE','KeyC','KeyX'].includes(code))return;
  // Enter is deliberately not a round-start shortcut; combat starts at zero.
  if(code==='KeyG'&&['combat','buy'].includes(state.phase)){
   const mark=getAimGround(46);
@@ -1170,6 +1174,8 @@ function rotateCamera(){
  camera.rotation.set(clamp(p.pitch+p.rise+p.flinch,-1.54,1.54),p.yaw+p.tilt,p.roll,'YXZ');
 }
 function look(dx,dy){
+ if(involved()){if(link.owner===p){const k=.0022*state.sensitivity;link.yaw-=dx*k;link.pitch=clamp(link.pitch-dy*k,-1.48,1.48);}return;}
+
  if(!p.alive||(!dx&&!dy))return;
  const zoom=Math.tan(camera.fov*Math.PI/360)/Math.tan(78*Math.PI/360);
  const scale=.0022*state.sensitivity*(p.aim?zoom*lerp(1,state.aimGain,p.aim):1);
@@ -2104,7 +2110,7 @@ function createBot(name,team,index,type){
 }
 // Shared match seed keeps the same bot models on both peers.
 function botRoster(seed){
- const order=agents.map((_,i)=>i);
+ const order=agents.flatMap((a,i)=>a.name==="ECHO"?[]:[i]); // Possession requires player input.
  for(let i=order.length-1;i>0;i--){
   seed=(Math.imul(seed,1664525)+1013904223)>>>0;
   const j=Math.floor(seed/4294967296*(i+1));
@@ -2152,6 +2158,8 @@ function resetHandling(){
  camera.fov=78;camera.updateProjectionMatrix();
 }
 function startRound(hostAttack){
+ endLink();p.linkUsed=false;for(const b of [...state.team,...state.enemy])b.linkUsed=false;
+
  resetHandling();
  Object.assign(p,{drift:0,crouch:false,strafe:0,flinch:0,roll:0,bob:0});
  clearIncoming();state.shieldLostUntil=0;
@@ -2213,7 +2221,9 @@ function startCombat(){
  if(state.phase!=='buy'||state.time>0||(mp&&!mp.host))return;
  beginCombat();
 }
-function goLobby(){if(mp)mpStopMatch();state.screen='lobby';state.phase='lobby';state.protection=0;state.paused=false;releaseInput();clearRoundEffects();[...state.team,...state.enemy].forEach(b=>retire(b.group));state.team=[];state.enemy=[];for(const id of ['hud','pause','shop','champ-select','match-end','scoreboard','help'])show(id,false);show('lobby');}
+function goLobby(){
+ endLink();
+if(mp)mpStopMatch();state.screen='lobby';state.phase='lobby';state.protection=0;state.paused=false;releaseInput();clearRoundEffects();[...state.team,...state.enemy].forEach(b=>retire(b.group));state.team=[];state.enemy=[];for(const id of ['hud','pause','shop','champ-select','match-end','scoreboard','help'])show(id,false);show('lobby');}
 function showRoundResult(team,reason,detail){
  const won=isAlly(team);
  $('round-result-sub').textContent=`ROUND ${String(state.round).padStart(2,'0')} / ${won?'PROTOCOL SECURED':'PROTOCOL LOST'}`;
@@ -2224,6 +2234,8 @@ function showRoundResult(team,reason,detail){
  show('round-banner');
 }
 function finishRound(team,reason){
+ endLink();
+
  if(mp&&!mp.host)return; // the host decides rounds for everyone
  if(state.phase!=='combat')return;
  state.history.push(team);state.mark=null;state.phase='post';state.protection=0;state.time=5;state.roundResult=team;state.score[team]++;state.interact=0;fireHeld=false;p.queuedUntil=-1;p.ads=false;show('interact',false);show('shop',false);show('champ-select',false);show('spawn-protection',false);
@@ -2420,6 +2432,8 @@ function surfaceImpact(hit,end){
  scene.add(mark);state.effects.push({mesh:mark,life:3,total:3});
 }
 function fire(dt=0){
+ if(involved()){if(link.owner===p)link.tap=true;return;}
+
  // 구매 단계(그리고 combat이 아닌 모든 단계)에는 아무도 발사할 수 없다:
  // 여기서 막힌 발사는 탄약·소리·반동·조준 애니메이션 그 어느 것도 일으키지 않는다.
  if(state.phase!=='combat')return;
@@ -2601,7 +2615,120 @@ function checkElimination(){
 }
 
 function getAimGround(max=16){const dir=V(0,0,-1).applyEuler(new THREE.Euler(clamp(p.pitch+p.rise+p.flinch,-1.54,1.54),p.yaw+p.tilt,0,'YXZ'));raycaster.set(V(p.x,p.y,p.z),dir);raycaster.far=max;const hits=raycaster.intersectObjects(rayObjects,false);if(hits.length){const hit=hits[0].point;return {x:hit.x-dir.x*.8,z:hit.z-dir.z*.8};}return {x:clamp(p.x+dir.x*max,-58,58),z:clamp(p.z+dir.z*max,-38,38)};}
+
+// ECHO: one authoritative link. Neither participant changes team or identity.
+let link=null,requestLink=false;
+const linkHud=document.createElement('div');
+linkHud.style.cssText='position:fixed;top:19%;left:50%;transform:translateX(-50%);background:#120e23ed;border-bottom:2px solid #ff86ce;color:white;padding:9px 15px;font:bold 14px sans-serif;z-index:19;pointer-events:none;text-align:center';
+linkHud.hidden=true;document.body.append(linkHud);
+const involved=()=>link&&(link.owner===p||link.body===p);
+const sideOf=a=>a===p?localTeam():a.team;
+const agentOf=a=>a===p?state.agent:a.rig.type;
+const netKey=a=>a===p?mp.selfId:a.mpId;
+function endLink(){
+ requestLink=false;
+ if(!link)return;
+ if(link.body.group&&link.body.alive)link.body.group.visible=true;
+ if(involved()){clearInput();linkHud.hidden=true;camera.position.set(p.x,p.y,p.z);rotateCamera();}
+ link=null;
+}
+function linkRay(a,yaw,pitch,range,team){
+ const from=V(a.x,1.65+(a.jumpY||0),a.z);
+ const dir=V(0,0,-1).applyEuler(new THREE.Euler(pitch,yaw,0,'YXZ'));
+ raycaster.set(from,dir);raycaster.far=range;
+ const objects=shotObstacles();
+ for(const b of [...state.team,...state.enemy])if(b!==a&&b.alive)objects.push(...b.surfaces);
+ if(a!==p&&p.alive){syncHull();objects.push(...playerHull.children);}
+ const {contacts,stop}=bulletContacts(objects,b=>sideOf(b)===team);
+ return {contacts,from,end:stop?.point||from.clone().addScaledVector(dir,range)};
+}
+function bindLink(owner,body){
+ link={owner,body,left:6,yaw:body.yaw,pitch:body.pitch||0,next:0,charges:agents[agentOf(body)].skills.map(s=>s[3]),cmd:{}};
+ if(involved()){clearInput();state.interact=0;}
+ if(owner===p)p.skillCharges[3]=0;
+ body.f=owner.f=false;
+}
+function tryLink(a){
+ if(link||!a.alive||agentOf(a)!==5||a.linkUsed||state.phase!=='combat'||state.protection>0)return;
+ const b=linkRay(a,a.yaw,a.pitch||0,32,sideOf(a)).contacts[0]?.actor;
+ if(!b||obscured(a,b)){if(a===p)toast('32m 안의 보이는 적을 조준하세요.');return;}
+ a.linkUsed=true;
+ bindLink(a,b);
+}
+function driveInput(){
+ const l=link;
+ const cmd={yaw:l.yaw,pitch:l.pitch,fire:fireHeld||!!l.tap,skill:l.skill,
+ f:Number(keys.has('KeyW'))-Number(keys.has('KeyS')),s:Number(keys.has('KeyD'))-Number(keys.has('KeyA'))};
+ l.tap=false;l.skill=null;
+ return cmd;
+}
+function linkSkill(l,i){
+ if(!Number.isInteger(i)||i<0||i>2||!l.charges[i])return;
+ const b=l.body,kind=agents[agentOf(b)].skills[i][2];
+ const ray=linkRay(b,l.yaw,l.pitch,17,sideOf(l.owner));
+ const target=ray.contacts[0]?.point||ray.end;
+ const proxy=Object.create(b);
+ proxy.team=sideOf(l.owner);proxy.mpId=mp?netKey(l.owner):null;proxy.cast=null;
+ const thrown=['충격 수류탄','감전 볼트'].includes(kind);
+ const point=thrown?target:V(b.x-17*Math.sin(l.yaw),0,b.z-17*Math.cos(l.yaw));
+ if(!castBotSkill(proxy,kind,point,distance(b,point)))return;
+ l.charges[i]--;
+ for(const key of ['x','z','hp','vY','haste'])if(Object.hasOwn(proxy,key))b[key]=proxy[key];
+ if(proxy.cast){
+  const pos=V(target.x,.15,target.z),source=l.owner===p?'player':l.owner;
+  if(proxy.cast.k==='g'){mpBlastVisual(pos);mpGrenadeDamage(pos,source);}
+  else{boltVisual(pos);applyBoltField(pos,source);}
+  mpQueue(proxy.cast);
+ }
+}
+function tickLink(dt){
+ if(!link)return;
+ const l=link,a=l.owner,b=l.body;
+ if(!a.alive||!b.alive||state.phase!=='combat'||(l.left-=dt)<=0)return endLink();
+ if(mp&&!mp.host)return;
+ const c=a===p?driveInput():state.gameTime-l.lastInput>.25?{}:l.cmd;
+ if(c.skill===3)return endLink();
+ if(Number.isFinite(c.yaw)&&Number.isFinite(c.pitch)){l.yaw=c.yaw;l.pitch=clamp(c.pitch,-1.48,1.48);}
+ b.yaw=l.yaw;b.pitch=l.pitch;
+ const f=Math.sign(+c.f||0),s=Math.sign(+c.s||0),step=dt*(b.haste>0?7:5)/Math.max(1,Math.hypot(f,s));
+ const x=Math.cos(b.yaw),z=Math.sin(b.yaw);
+ moveBody(b,(s*x-f*z)*step,(-f*x-s*z)*step);
+ linkSkill(l,c.skill);c.skill=null;
+ const support=playerSurface(b.x,b.z,b.jumpY||0);
+ const floor=Number.isFinite(support)&&support<=(b.jumpY||0)+.4?support:0;
+ b.vY=(b.vY||0)-17*dt;b.jumpY=Math.max(floor||0,(b.jumpY||0)+b.vY*dt);
+ if(b.jumpY<=(floor||0)){b.vY=0;b.grounded=true;}else b.grounded=false;
+ b.y=b.jumpY+1.65;
+ if(b!==p)animateBot(b,dt);
+ if(!c.fire||state.gameTime<l.next||!b.alive||!a.alive)return;
+ const key=primaryKeys.includes(b.primary)?b.primary:'arc',w=weapons[key];
+ l.next=state.gameTime+w.rate;
+ const {contacts,from,end}=linkRay(b,l.yaw,l.pitch,w.range,sideOf(a));
+ tracer(from,end,0xff86ce,.08);gunshot(key);
+ mpQueue({k:'shot',f:from.toArray(),e:end.toArray(),t:sideOf(a),w:w.name});
+ for(const {actor,zone,distance:d} of contacts){
+  const amount=points(w,zone,d);
+  if(actor===p)damagePlayer(amount,a,from,zone,w.name);
+  else damageBot(actor,amount,a===p?'player':a,zone==='head',w.name,zone);
+ }
+}
+function linkView(){
+ const l=link,b=l.body,mine=l.owner===p;
+ if(mine&&b.group){b.group.visible=false;b.tag.visible=false;b.indicator.visible=false;}
+ camera.position.set(b.x,1.65+(b.jumpY||0),b.z);
+ camera.rotation.set(l.pitch,l.yaw,0,'YXZ');
+ const skills=agents[agentOf(b)].skills.slice(0,3).map(([key,,name],i)=>key+' '+name+' ×'+l.charges[i]).join('  ·  ');
+ linkHud.hidden=false;
+ linkHud.textContent=(mine?'에코 → '+agents[agentOf(b)].ko+'  |  '+skills+'  |  X 복귀':'에코에게 조종당하는 중')+'  ·  '+Math.ceil(l.left)+'초';
+}
 function useAbility(index){
+ if(involved()){if(link.owner===p)link.skill=index;return;}
+ if(index===3&&state.agent===5&&p.alive&&state.phase==='combat'){
+  if(state.protection>0)return toast('보호 시간이 끝나면 사용할 수 있습니다.');
+  if(!p.skillCharges[3])return toast('이미 사용한 스킬입니다.');
+  if(mp&&!mp.host)requestLink=true;else tryLink(p);
+  return;
+ }
  if(state.phase!=='combat'||!p.alive||state.interact>0)return;
  if(p.skillCharges[index]<=0||p.cooldowns[index]>0)return toast('아직 사용할 수 없는 스킬입니다.');
  const kind=agents[state.agent].skills[index][2];p.skillCharges[index]--;p.cooldowns[index]=index===1?12:0;
@@ -2931,7 +3058,7 @@ function updateBots(dt){
  const all=[...state.team,...state.enemy];
  for(const b of all){
   // Human actors are network puppets: animate only, never bot AI.
-  if(b.human)continue;
+  if(b.human||b===link?.body)continue;
   if(!b.alive){if(b.rig.fall<1)animateBot(b,dt);else b.group.visible=false;continue;}
   if(state.phase!=='combat'){b.target=null;b.progress=0;animateBot(b,dt);continue;}
   const attack=b.team===0?state.attacking:!state.attacking;
@@ -2980,6 +3107,8 @@ function updateBots(dt){
  for(const b of pendingActions)botAction(b);
 }
 function updatePlayer(dt){
+ if(involved())return linkView();
+
  if(!p.alive){const spectate=squad(localTeam()).find(b=>b.alive);if(spectate){const back=V(Math.sin(spectate.yaw),.36,Math.cos(spectate.yaw)).normalize();
  const origin=V(spectate.x,1.8+(spectate.jumpY||0),spectate.z);raycaster.set(origin,back);raycaster.far=3.4;
  const hit=raycaster.intersectObjects(rayObjects,false)[0];
@@ -3193,11 +3322,13 @@ function updateMatch(dt){
   }
  }else if(mp)mpClientActors(dt);
  updateMachines(dt);
+ tickLink(dt);
  updatePlayer(dt);
  if(mp&&!mp.host)mpClientTick(dt);
  if(!mp||mp.host)updateBots(dt);
  if(mp&&mp.host)mpNetHumans(dt);
- updateInteraction(dt);updateEffects(dt);
+ if(!involved())updateInteraction(dt);
+ updateEffects(dt);
  updateDamageCues(dt);
  if(mp?.host&&state.phase!=='end')mpHostTick(dt,previousPhase!==state.phase||wasProtected!==(state.protection>0));
  if(wasProtected&&state.protection===0)updateHUD();
@@ -3519,7 +3650,9 @@ function mpRegisterNet(gen){
   listen('peer-left',mpOnPeerLeft);
  }catch(e){console.error('VECTORGame: net listener 등록 실패',e);}
 }
-function mpStopMatch(){ // local teardown; the net room itself belongs to the lobby layer
+function mpStopMatch(){
+ endLink();
+ // local teardown; the net room itself belongs to the lobby layer
  if(!mp)return;
  const net=mp.net,wasActive=state.screen==='game'&&state.phase!=='end';
  for(const [event,handler] of mp.listeners||[])net.off?.(event,handler);
@@ -3576,7 +3709,7 @@ function mpBroadcastSnap(){
   players.push({id:b.mpId,kills:b.kills,deaths:b.deaths,x:+b.x.toFixed(2),y:1.42+b.jumpY,j:+b.jumpY.toFixed(2),z:+b.z.toFixed(2),yaw:+b.yaw.toFixed(2),pitch:0,hp:Math.ceil(b.hp),armor:Math.round(b.armor||0),alive:!!b.alive,anim:{v:+v.toFixed(1),a:b.target&&b.target.alive?1:0,c:b.progress>0?1:0}});
   mp.lastPos.set(b.mpId,{x:b.x,z:b.z});
  }
- const snap={machines:machinery.map(m=>+m.value.toFixed(4)),t:'snap',seed:mp.seed,seq:++mp.snapSeq,time:+state.gameTime.toFixed(2),players,round:mpRoundState(),events:mp.evq.splice(0)};
+ const snap={control:link?{o:netKey(link.owner),b:netKey(link.body),yaw:link.body.yaw,pitch:link.body.pitch,left:link.left,charges:link.charges}:null,machines:machinery.map(m=>+m.value.toFixed(4)),t:'snap',seed:mp.seed,seq:++mp.snapSeq,time:+state.gameTime.toFixed(2),players,round:mpRoundState(),events:mp.evq.splice(0)};
  try{mp.net.send(snap);}catch(e){}
 }
 function mpHostTick(dt,transition){
@@ -3592,6 +3725,14 @@ function mpOnInput(msg,from){
   if(msg.seq<=h.lastSeq)return;
   h.lastSeq=msg.seq;
  }
+ if(link?.owner===h){
+  if(msg.drive){
+   link.cmd={...msg.drive,skill:msg.drive.skill??link.cmd.skill};
+   link.lastInput=state.gameTime;
+  }
+  return;
+ }
+ if(link?.body===h||msg.bound)return;
  const k=msg.keys||{},dt=clamp(+msg.dt||.033,.01,.5);
  if(Number.isFinite(msg.x))h.x=msg.x;
  if(Number.isFinite(msg.z))h.z=msg.z;
@@ -3603,6 +3744,7 @@ function mpOnInput(msg,from){
  h.px=h.x;h.pz=h.z;
  h.ads=!!k.aim;h.aiming=h.ads;h.crouch=!!k.ctrl;
  h.f=msg.f===1||msg.f===true;
+ if(msg.linkRequest){tryLink(h);if(link?.owner===h)return;}
  if(state.phase==='buy'){
   // The first input announces the lobby choice. Subsequent choices are pending
   // until the authoritative countdown expires, regardless of any ready flags.
@@ -3662,7 +3804,7 @@ function mpAbilityFx(f){ // local ability effects are applied by useAbility; thi
 function mpNetHumans(dt){ // host-side spike handling for remote humans
  if(state.phase!=='combat')return;
  for(const h of mp.humans){
-  if(!h.alive)continue;
+  if(!h.alive||link?.body===h||link?.owner===h)continue;
   const attack=(h.team===0)===state.attacking;
   if(attack&&!state.planted){
    if(state.spikeDropped&&distance(h,state.spikeDropped)<2&&lineOfSight(h,state.spikeDropped,false)){state.carrier=h;state.spikeDropped=null;if(state.spike){retire(state.spike);state.spike=null;}}
@@ -3688,6 +3830,8 @@ function mpSendInput(){
   x:+p.x.toFixed(2),z:+p.z.toFixed(2),y:+p.y.toFixed(2),j:+(p.jumpY||0).toFixed(2),c:p.crouch?1:0,
   f:k.has('KeyF')?1:0,wpn:p.weapon};
  if(state.phase==='buy')Object.assign(msg,{agent:state.agent,champ:state.pendingAgent,primary:state.pendingPrimary,shield:state.pendingArmor});
+ if(requestLink){msg.linkRequest=true;requestLink=false;}
+ if(involved()){msg.bound=true;if(link.owner===p)msg.drive=driveInput();}
  if(mp.outHits.length)msg.hits=mp.outHits.splice(0);
  if(mp.outFx.length)msg.fx=mp.outFx.splice(0);
  try{mp.net.send(msg);}catch(e){}
@@ -3802,9 +3946,23 @@ function mpOnSnap(s){
   }
   if(Number.isFinite(e.hp))a.hp=Math.max(0,e.hp);
   if(Number.isFinite(e.armor))a.armor=Math.max(0,e.armor);
-  if(a===p)continue;
+  if(a===p){
+   if(link?.body===p&&!s.control)Object.assign(p,{x:e.x,z:e.z,y:e.y,jumpY:e.j,yaw:e.yaw,pitch:e.pitch});
+   continue;
+  }
   a.buf.push({t:t0,x:e.x,j:e.j??Math.max(0,(e.y??1.7)-1.7),pitch:e.pitch??0,z:e.z,yaw:e.yaw??a.yaw,anim:e.anim||{v:0,a:0,c:0}});
   if(a.buf.length>6)a.buf.shift();
+ }
+ const ctrl=s.control,owner=ctrl&&mp.byId.get(String(ctrl.o)),body=ctrl&&mp.byId.get(String(ctrl.b));
+ if(link&&(owner!==link.owner||body!==link.body))endLink();
+ if(owner&&body&&state.phase==='combat'){
+  if(!link){bindLink(owner,body);link.yaw=ctrl.yaw;link.pitch=ctrl.pitch;}
+  link.left=ctrl.left;link.charges=ctrl.charges;
+  if(owner!==p){link.yaw=ctrl.yaw;link.pitch=ctrl.pitch;}
+  if(body===p){
+   const pos=s.players.find(e=>String(e.id)===mp.selfId);
+   if(pos)Object.assign(p,{x:pos.x,z:pos.z,y:pos.y,jumpY:pos.j,yaw:ctrl.yaw,pitch:ctrl.pitch});
+  }
  }
  if(Array.isArray(s.events))mpApplyEvents(s.events);
  if(r.phase==='end')return mpEnd(mpWinner());
@@ -3864,6 +4022,8 @@ function mpOnEnd(d){
  mpEnd(d?.winner??null);
 }
 function mpEnd(winner){
+ endLink();
+
  if(mp.ended)return;
  mp.ended=true;
  state.phase='end';state.paused=false;state.protection=0;
@@ -3882,6 +4042,7 @@ function mpOnPeerLeft(id){
  if(!mp)return;
  const h=mp.byId.get(String(id));
  if(!h||!h.human)return;
+ if(link?.body===h||link?.owner===h)endLink();
  if(mp.host&&state.phase==='combat'&&state.carrier===h&&!state.planted){state.carrier=null;state.spikeDropped={x:h.x,z:h.z};makeSpike(h.x,h.z,false);mpQueue({k:'left',name:h.name});}
  else if(mp.host)mpQueue({k:'left',name:h.name});
  const ti=state.team.indexOf(h),ei=state.enemy.indexOf(h);
