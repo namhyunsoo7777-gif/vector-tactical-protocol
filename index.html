@@ -468,7 +468,7 @@ const agents = [
  {name:'VESPER',ko:'베스퍼',role:'통제 · 지원',color:'#b3b3f2',description:'장벽과 회복으로 팀을 지키고, 정찰 펄스로 적의 위치를 밝히는 지원 요원.',skills:[['Q','◉','안개 구체',2],['E','✚','광역 회복',1],['C','▥','장벽 전개',1],['X','⌖','정찰 펄스',1]]},
  {name:'JETT',ko:'제트',role:'기동 · 돌파',color:'#8fe8ff',description:'바람을 타고 사선을 파고들고, 바람 칼날로 남은 적을 마무리하는 기동 요원.',skills:[['Q','≋','상승 점프',2],['E','≫','단차 돌진',1],['C','◍','스모크 장벽',1],['X','❯','바람 칼날',1]]},
  {name:'NEON',ko:'네온',role:'질주 · 전격',color:'#4ec6ff',description:'번개 같은 질주로 전장을 누비고 감전 볼트로 적을 묶어두는 속도 요원.',skills:[['Q','⚡','감전 볼트',1],['E','➳','번개 슬라이드',1],['C','»','강화 질주',2],['X','✹','오버드라이브',1]]},
- {name:'ECHO',ko:'에코',role:'교란 · 지배',color:'#ff86ce',description:'32m 안의 적을 조준해 6초간 조종합니다. 본체는 무방비 상태이며 X로 복귀합니다.',skills:[['Q','◉','안개 구체',2],['E','»','순간 가속',1],['C','✚','회복 팩',1],['X','◎','의식 연결',1]]}
+ {name:'ECHO',ko:'에코',role:'교란 · 지배',color:'#ff86ce',description:'32m 안의 적을 조준해 15초간 조종합니다. 본체는 무방비 상태이며 X로 복귀합니다.',skills:[['Q','◉','안개 구체',2],['E','»','순간 가속',1],['C','✚','회복 팩',1],['X','◎','의식 연결',1]]}
 ];
 const weapons = {
  knife:{name:'PRISM',type:'에너지 칼',mag:0,reserve:0,damage:50,range:2.35,rate:.52},
@@ -509,7 +509,7 @@ let selectedAgent = 0, menuAttack = true, fireHeld=false, lastTime=0, hudTick=0,
 let renderer, scene, camera, weaponScene, weaponCamera, gun, muzzle, gunParts={}, world, audio;
 let mouseDrag=false,lastPointer=null,pointerRequestPending=false;
 let wheelSum=0,wheelTime=-Infinity,lastFineStep=-Infinity;
-const gameKeys=new Set(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','KeyC','KeyX','KeyR','KeyF','KeyB','KeyH','KeyM','KeyG','KeyV','Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Space','Tab','Enter','Escape','ShiftLeft','ShiftRight','ControlLeft','ControlRight','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
+const gameKeys=new Set(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','KeyC','KeyX','KeyR','KeyT','KeyF','KeyB','KeyH','KeyM','KeyG','KeyV','Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Space','Tab','Enter','Escape','ShiftLeft','ShiftRight','ControlLeft','ControlRight','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
 const colliders=[], rayObjects=[], surfaceDetails=[], raycaster=new THREE.Raycaster(), matCache=new Map();
 const MAP={minX:-42,maxX:42,minZ:-32,maxZ:32};
 const sites=[{name:'A',x:-25,z:-16},{name:'B',x:25,z:-16}];
@@ -1086,7 +1086,7 @@ function initUI(){
    }
    fire();
   }
-  if(e.button===2&&p.weapon!=='knife'&&!state.interact)p.ads=true;
+  if(e.button===2&&link?.body!==p&&p.weapon!=='knife'&&!state.interact)p.ads=true;
  });
  document.addEventListener('wheel',onLoadoutWheel,{passive:false});
  document.addEventListener('mouseup',e=>{if(e.button===0)fireHeld=false;if(e.button===2)p.ads=false;if(!e.buttons&&!state.locked){mouseDrag=false;lastPointer=null;}});
@@ -1117,7 +1117,9 @@ function onLoadoutWheel(e){
  }
  wheelSum=0;
  const slots=p.primary==='side'?['side','knife']:[p.primary,'side','knife'];
- switchWeapon(slots[(slots.indexOf(p.weapon)+dir+slots.length)%slots.length]);
+ const slot=(slots.indexOf(p.weapon)+dir+slots.length)%slots.length;
+ if(involved()){if(link.owner===p)link.slot=slot+1;return;}
+ switchWeapon(slots[slot]);
 }
 function onKeyDown(e){
  const code=keyCode(e);
@@ -1144,7 +1146,15 @@ function onKeyDown(e){
  keys.add(code);
  if(code==='Tab'){renderScoreboard();show('scoreboard');return;}
  if(code==='KeyM'){$('minimap').parentElement.classList.toggle('expanded');return;}
- if(!p.alive||involved()&&!['KeyQ','KeyE','KeyC','KeyX'].includes(code))return;
+ if(!p.alive)return;
+ if(involved()){
+  if(link.owner!==p)return;
+  if(code==='Space')link.jump=true;
+  if(code==='KeyR')link.reload=true;
+  if(/^Digit[123]$/.test(code))link.slot=Number(code.at(-1));
+  if(code==='KeyT')link.skill=4;
+  if(!['KeyQ','KeyE','KeyC','KeyX','KeyG'].includes(code))return;
+ }
  // Enter is deliberately not a round-start shortcut; combat starts at zero.
  if(code==='KeyG'&&['combat','buy'].includes(state.phase)){
   const mark=getAimGround(46);
@@ -1174,7 +1184,7 @@ function rotateCamera(){
  camera.rotation.set(clamp(p.pitch+p.rise+p.flinch,-1.54,1.54),p.yaw+p.tilt,p.roll,'YXZ');
 }
 function look(dx,dy){
- if(involved()){if(link.owner===p){const k=.0022*state.sensitivity;link.yaw-=dx*k;link.pitch=clamp(link.pitch-dy*k,-1.48,1.48);}return;}
+ if(involved()){if(link.owner===p){const k=.0022*state.sensitivity*(p.aim?Math.tan(camera.fov*Math.PI/360)/Math.tan(78*Math.PI/360)*lerp(1,state.aimGain,p.aim):1);link.yaw-=dx*k;link.pitch=clamp(link.pitch-dy*k,-1.48,1.48);}return;}
 
  if(!p.alive||(!dx&&!dy))return;
  const zoom=Math.tan(camera.fov*Math.PI/360)/Math.tan(78*Math.PI/360);
@@ -2629,11 +2639,14 @@ function endLink(){
  requestLink=false;
  if(!link)return;
  if(link.body.group&&link.body.alive)link.body.group.visible=true;
- if(involved()){clearInput();linkHud.hidden=true;camera.position.set(p.x,p.y,p.z);rotateCamera();}
+ if(!link.body.human&&link.body!==p)link.body.crouch=false;
+ if(involved()){
+  Object.assign(p,link.saved);resetHandling();buildWeapon();updateHUD();
+  clearInput();linkHud.hidden=true;camera.position.set(p.x,p.y,p.z);rotateCamera();}
  link=null;
 }
 function linkRay(a,yaw,pitch,range,team){
- const from=V(a.x,1.65+(a.jumpY||0),a.z);
+ const from=V(a.x,(a.crouch?1.08:1.65)+(a.jumpY||0),a.z);
  const dir=V(0,0,-1).applyEuler(new THREE.Euler(pitch,yaw,0,'YXZ'));
  raycaster.set(from,dir);raycaster.far=range;
  const objects=shotObstacles();
@@ -2643,8 +2656,16 @@ function linkRay(a,yaw,pitch,range,team){
  return {contacts,from,end:stop?.point||from.clone().addScaledVector(dir,range)};
 }
 function bindLink(owner,body){
- link={owner,body,left:6,yaw:body.yaw,pitch:body.pitch||0,next:0,charges:agents[agentOf(body)].skills.map(s=>s[3]),cmd:{}};
- if(involved()){clearInput();state.interact=0;}
+ link={owner,body,left:15,yaw:body.yaw,pitch:body.pitch||0,next:0,charges:agents[agentOf(body)].skills.map(s=>s[3]),cmd:{}};
+ const primary=primaryKeys.includes(body.primary)?body.primary:'arc';
+ const bag={};
+ for(const k of [primary,'side','knife'])bag[k]={ammo:weapons[k].mag,reserve:weapons[k].reserve};
+ Object.assign(link,{primary,bag,key:primary,loading:0,shots:0,seen:0,progress:0});
+ if(involved()){
+  clearInput();state.interact=0;show('interact',false);
+  link.saved={weapon:p.weapon,inventory:p.inventory,primary:p.primary,reloading:p.reloading};
+  resetHandling();p.gesture=null;
+ }
  if(owner===p)p.skillCharges[3]=0;
  body.f=owner.f=false;
 }
@@ -2657,26 +2678,39 @@ function tryLink(a){
 }
 function driveInput(){
  const l=link;
- const cmd={yaw:l.yaw,pitch:l.pitch,fire:fireHeld||!!l.tap,skill:l.skill,
+ const cmd={yaw:l.yaw,pitch:l.pitch,fire:fireHeld,tap:l.tap,skill:l.skill,slot:l.slot,jump:l.jump,reload:l.reload,aim:p.ads,
+ crouch:keys.has('ControlLeft')||keys.has('ControlRight')||keys.has('KeyV'),
+ slow:keys.has('ShiftLeft')||keys.has('ShiftRight'),use:keys.has('KeyF'),
  f:Number(keys.has('KeyW'))-Number(keys.has('KeyS')),s:Number(keys.has('KeyD'))-Number(keys.has('KeyA'))};
- l.tap=false;l.skill=null;
+ l.tap=l.jump=l.reload=false;l.slot=l.skill=null;
  return cmd;
 }
 function linkSkill(l,i){
- if(!Number.isInteger(i)||i<0||i>2||!l.charges[i])return;
+ if(i===4)i=3;
+ if(!Number.isInteger(i)||i<0||i>3||!l.charges[i])return;
  const b=l.body,kind=agents[agentOf(b)].skills[i][2];
+ if(i===3){
+  if(kind==='의식 연결')return;
+  if(kind==='정찰 펄스'){
+   for(const ally of squad(sideOf(l.owner)))ally.scan=9;
+   if(l.owner===p)state.reveal=9;
+   mpQueue({k:'reveal',team:sideOf(l.owner)});
+   pulseRing(V(b.x,.1,b.z),0xff86ce,35,1.5);l.charges[i]--;return;
+  }
+ }
  const ray=linkRay(b,l.yaw,l.pitch,17,sideOf(l.owner));
  const target=ray.contacts[0]?.point||ray.end;
  const proxy=Object.create(b);
  proxy.team=sideOf(l.owner);proxy.mpId=mp?netKey(l.owner):null;proxy.cast=null;
- const thrown=['충격 수류탄','감전 볼트'].includes(kind);
+ const thrown=['충격 수류탄','감전 볼트','바람 칼날'].includes(kind);
  const point=thrown?target:V(b.x-17*Math.sin(l.yaw),0,b.z-17*Math.cos(l.yaw));
  if(!castBotSkill(proxy,kind,point,distance(b,point)))return;
  l.charges[i]--;
- for(const key of ['x','z','hp','vY','haste'])if(Object.hasOwn(proxy,key))b[key]=proxy[key];
+ for(const key of ['x','z','hp','vY','haste','rapid'])if(Object.hasOwn(proxy,key))b[key]=proxy[key];
  if(proxy.cast){
   const pos=V(target.x,.15,target.z),source=l.owner===p?'player':l.owner;
   if(proxy.cast.k==='g'){mpBlastVisual(pos);mpGrenadeDamage(pos,source);}
+  else if(proxy.cast.k==='blade'){windVisual(pos);applyBladeField(pos,source);}
   else{boltVisual(pos);applyBoltField(pos,source);}
   mpQueue(proxy.cast);
  }
@@ -2689,8 +2723,24 @@ function tickLink(dt){
  const c=a===p?driveInput():state.gameTime-l.lastInput>.25?{}:l.cmd;
  if(c.skill===3)return endLink();
  if(Number.isFinite(c.yaw)&&Number.isFinite(c.pitch)){l.yaw=c.yaw;l.pitch=clamp(c.pitch,-1.48,1.48);}
- b.yaw=l.yaw;b.pitch=l.pitch;
- const f=Math.sign(+c.f||0),s=Math.sign(+c.s||0),step=dt*(b.haste>0?7:5)/Math.max(1,Math.hypot(f,s));
+ b.yaw=l.yaw;b.pitch=l.pitch;b.crouch=!!c.crouch;b.aiming=!!c.aim;
+ if(c.jump&&(b.grounded||(!b.jumpY&&!b.vY))){b.vY=6.2;b.grounded=false;}
+ c.jump=false;
+ if(Number.isInteger(c.slot)&&c.slot>=1&&c.slot<=3){
+  const next=[l.primary,'side','knife'][c.slot-1];
+  if(next!==l.key){l.key=next;l.loading=0;}
+ }
+ c.slot=null;
+ const key=l.key,w=weapons[key],inv=l.bag[key],blade=key==='knife';
+ if(!blade&&!l.loading&&(c.reload||!inv.ammo)&&inv.ammo<w.mag&&inv.reserve)l.loading=w.reload;
+ c.reload=false;
+ if(l.loading>0){
+  l.loading=Math.max(0,l.loading-dt);
+  if(!l.loading){const n=Math.min(inv.reserve,w.mag-inv.ammo);inv.ammo+=n;inv.reserve-=n;}
+ }
+ if(c.tap){l.triggerUntil=state.gameTime+.14;c.tap=false;}
+ for(const effect of ['haste','rapid'])if(b[effect]>0)b[effect]=Math.max(0,b[effect]-dt);
+ const f=Math.sign(+c.f||0),s=Math.sign(+c.s||0),step=dt*(b.haste>0?7:blade?6:5)*(c.crouch?.4:c.slow?.52:c.aim?.8:1)/Math.max(1,Math.hypot(f,s));
  const x=Math.cos(b.yaw),z=Math.sin(b.yaw);
  moveBody(b,(s*x-f*z)*step,(-f*x-s*z)*step);
  linkSkill(l,c.skill);c.skill=null;
@@ -2698,28 +2748,64 @@ function tickLink(dt){
  const floor=Number.isFinite(support)&&support<=(b.jumpY||0)+.4?support:0;
  b.vY=(b.vY||0)-17*dt;b.jumpY=Math.max(floor||0,(b.jumpY||0)+b.vY*dt);
  if(b.jumpY<=(floor||0)){b.vY=0;b.grounded=true;}else b.grounded=false;
- b.y=b.jumpY+1.65;
+ b.y=b.jumpY+(b.crouch?1.08:1.65);
  if(b!==p)animateBot(b,dt);
- if(!c.fire||state.gameTime<l.next||!b.alive||!a.alive)return;
- const key=primaryKeys.includes(b.primary)?b.primary:'arc',w=weapons[key];
- l.next=state.gameTime+w.rate;
- const {contacts,from,end}=linkRay(b,l.yaw,l.pitch,w.range,sideOf(a));
- tracer(from,end,0xff86ce,.08);gunshot(key);
- mpQueue({k:'shot',f:from.toArray(),e:end.toArray(),t:sideOf(a),w:w.name});
- for(const {actor,zone,distance:d} of contacts){
-  const amount=points(w,zone,d);
-  if(actor===p)damagePlayer(amount,a,from,zone,w.name);
-  else damageBot(actor,amount,a===p?'player':a,zone==='head',w.name,zone);
+ const shooting=c.fire||state.gameTime<=l.triggerUntil;
+ const team=sideOf(b),carrier=b===p?'player':b;
+ if(!state.planted&&attacks(team)&&state.spikeDropped&&distance(b,state.spikeDropped)<2&&lineOfSight(b,state.spikeDropped,false)){
+  state.carrier=carrier;state.spikeDropped=null;if(state.spike){retire(state.spike);state.spike=null;}
+ }
+ const plant=!state.planted&&attacks(team)&&state.carrier===carrier&&onSite(b);
+ const defuse=state.planted&&!attacks(team)&&state.spike&&distance(b,state.spike.position)<2.8&&lineOfSight(b,state.spike.position,false);
+ l.progress=c.use&&!shooting&&!f&&!s&&b.grounded&&(plant||defuse)?l.progress+dt:0;
+ if(l.progress>=(plant?3:5)){
+  l.progress=0;if(plant)plantSpike(b,team);else defuseSpike(team);return;
+ }
+ if(!shooting||l.loading||(!blade&&!inv.ammo)||state.gameTime<l.next||!b.alive||!a.alive)return;
+ l.triggerUntil=-1;l.next=state.gameTime+w.rate*(b.rapid>0?.65:1);l.shots++;
+ if(!blade)inv.ammo--;
+ if(b.rig)b.rig.kick=1;
+ if(!involved()&&!blade)gunshot(key);
+ for(let n=0;n<(w.pellets||1);n++){
+  const jitter=()=>n?rand(-w.cone,w.cone):0;
+  const {contacts,from,end}=linkRay(b,l.yaw+jitter(),l.pitch+jitter(),w.range,sideOf(a));
+  if(!n&&!blade){
+   const muzzlePoint=from.clone().add(V(.16*x,-.12,-.16*z));
+   tracer(muzzlePoint,end,0xff86ce,.08);
+   mpQueue({k:'shot',controlled:true,f:muzzlePoint.toArray(),e:end.toArray(),t:sideOf(a),w:w.name});
+  }
+  for(const {actor,zone,distance:d} of contacts){
+   const amount=blade?w.damage:points(w,zone,d);
+   if(actor===p)damagePlayer(amount,a,from,zone,w.name);
+   else damageBot(actor,amount,a===p?'player':a,zone==='head',w.name,zone);
+  }
  }
 }
-function linkView(){
+function linkView(dt){
  const l=link,b=l.body,mine=l.owner===p;
  if(mine&&b.group){b.group.visible=false;b.tag.visible=false;b.indicator.visible=false;}
- camera.position.set(b.x,1.65+(b.jumpY||0),b.z);
+ if(p.inventory!==l.bag||p.weapon!==l.key){
+  const ads=p.ads;
+  Object.assign(p,{inventory:l.bag,primary:l.primary,weapon:l.key,drawTime:state.gameTime});
+  resetHandling();p.ads=ads;buildWeapon();updateHUD();
+ }
+ p.reloading=l.loading;
+ if(!mine)p.ads=!!b.aiming;
+ updateHandling(dt);
+ const fov=lerp(78,handling[l.key]?.fov||78,p.aim);
+ if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
+ if(l.seen!==l.shots){
+  l.seen=l.shots;
+  if(l.key==='knife'){p.swingAt=state.gameTime;gunParts.resolved=true;tone(346,.085,'triangle',.028);}
+  else{kickView();gunshot(l.key);}
+  updateHUD();
+ }
+ poseEquipment(dt,0);updateSight();
+ camera.position.set(b.x,(b.crouch?1.08:1.65)+(b.jumpY||0),b.z);
  camera.rotation.set(l.pitch,l.yaw,0,'YXZ');
  const skills=agents[agentOf(b)].skills.slice(0,3).map(([key,,name],i)=>key+' '+name+' ×'+l.charges[i]).join('  ·  ');
  linkHud.hidden=false;
- linkHud.textContent=(mine?'에코 → '+agents[agentOf(b)].ko+'  |  '+skills+'  |  X 복귀':'에코에게 조종당하는 중')+'  ·  '+Math.ceil(l.left)+'초';
+ linkHud.textContent=(mine?'에코 → '+agents[agentOf(b)].ko+'  |  '+skills+(agentOf(b)!==5?' · T '+agents[agentOf(b)].skills[3][2]+' ×'+l.charges[3]:'')+' | X 복귀'+(l.progress?' · F '+l.progress.toFixed(1)+'초':''):'에코에게 조종당하는 중')+'  ·  '+Math.ceil(l.left)+'초';
 }
 function useAbility(index){
  if(involved()){if(link.owner===p)link.skill=index;return;}
@@ -3107,7 +3193,10 @@ function updateBots(dt){
  for(const b of pendingActions)botAction(b);
 }
 function updatePlayer(dt){
- if(involved())return linkView();
+ if(involved()){
+  if(link.owner===p&&canControl())look(((keys.has('ArrowRight')?1:0)-(keys.has('ArrowLeft')?1:0))*dt*580,((keys.has('ArrowDown')?1:0)-(keys.has('ArrowUp')?1:0))*dt*450);
+  return linkView(dt);
+ }
 
  if(!p.alive){const spectate=squad(localTeam()).find(b=>b.alive);if(spectate){const back=V(Math.sin(spectate.yaw),.36,Math.cos(spectate.yaw)).normalize();
  const origin=V(spectate.x,1.8+(spectate.jumpY||0),spectate.z);raycaster.set(origin,back);raycaster.far=3.4;
@@ -3709,7 +3798,7 @@ function mpBroadcastSnap(){
   players.push({id:b.mpId,kills:b.kills,deaths:b.deaths,x:+b.x.toFixed(2),y:1.42+b.jumpY,j:+b.jumpY.toFixed(2),z:+b.z.toFixed(2),yaw:+b.yaw.toFixed(2),pitch:0,hp:Math.ceil(b.hp),armor:Math.round(b.armor||0),alive:!!b.alive,anim:{v:+v.toFixed(1),a:b.target&&b.target.alive?1:0,c:b.progress>0?1:0}});
   mp.lastPos.set(b.mpId,{x:b.x,z:b.z});
  }
- const snap={control:link?{o:netKey(link.owner),b:netKey(link.body),yaw:link.body.yaw,pitch:link.body.pitch,left:link.left,charges:link.charges}:null,machines:machinery.map(m=>+m.value.toFixed(4)),t:'snap',seed:mp.seed,seq:++mp.snapSeq,time:+state.gameTime.toFixed(2),players,round:mpRoundState(),events:mp.evq.splice(0)};
+ const snap={control:link?{o:netKey(link.owner),b:netKey(link.body),yaw:link.body.yaw,pitch:link.body.pitch,left:link.left,charges:link.charges,primary:link.primary,key:link.key,bag:link.bag,shots:link.shots,loading:link.loading,progress:link.progress,crouch:link.body.crouch,aim:link.body.aiming}:null,machines:machinery.map(m=>+m.value.toFixed(4)),t:'snap',seed:mp.seed,seq:++mp.snapSeq,time:+state.gameTime.toFixed(2),players,round:mpRoundState(),events:mp.evq.splice(0)};
  try{mp.net.send(snap);}catch(e){}
 }
 function mpHostTick(dt,transition){
@@ -3727,7 +3816,8 @@ function mpOnInput(msg,from){
  }
  if(link?.owner===h){
   if(msg.drive){
-   link.cmd={...msg.drive,skill:msg.drive.skill??link.cmd.skill};
+   const prev=link.cmd,d=msg.drive;
+   link.cmd={...d,skill:d.skill??prev.skill,slot:d.slot??prev.slot,tap:d.tap||prev.tap,jump:d.jump||prev.jump,reload:d.reload||prev.reload};
    link.lastInput=state.gameTime;
   }
   return;
@@ -3958,6 +4048,11 @@ function mpOnSnap(s){
  if(owner&&body&&state.phase==='combat'){
   if(!link){bindLink(owner,body);link.yaw=ctrl.yaw;link.pitch=ctrl.pitch;}
   link.left=ctrl.left;link.charges=ctrl.charges;
+  if(ctrl.bag){
+   Object.assign(link.bag,ctrl.bag);
+   Object.assign(link,{key:ctrl.key,primary:ctrl.primary,shots:ctrl.shots,loading:ctrl.loading,progress:ctrl.progress});
+   body.crouch=ctrl.crouch;body.aiming=ctrl.aim;
+  }
   if(owner!==p){link.yaw=ctrl.yaw;link.pitch=ctrl.pitch;}
   if(body===p){
    const pos=s.players.find(e=>String(e.id)===mp.selfId);
@@ -3986,6 +4081,7 @@ function mpApplyEvents(events){
    if(String(ev.id)===mp.selfId)incomingHit(V(ev.fx||0,ev.fy||1.4,ev.fz||0),{shield:!!ev.s,broken:!!ev.b});
    else{const a=mp.byId.get(String(ev.id));if(a)a.seen=state.gameTime+2;}
   }else if(ev.k==='shot'){
+   if(ev.controlled&&involved())continue;
    const from=V(ev.f[0],ev.f[1],ev.f[2]),end=V(ev.e[0],ev.e[1],ev.e[2]);
    tracer(from,end,teamStyle(ev.t).rim,.08);
    if(distance(p,{x:from.x,z:from.z})<45)gunshot('bot',clamp(1-distance(p,{x:from.x,z:from.z})/55,.1,1),Math.sin(sourceAngle(from)));
