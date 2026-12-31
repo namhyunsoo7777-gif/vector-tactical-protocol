@@ -2326,13 +2326,14 @@ function syncPurchases(){
  if(mp.host)mpBroadcastSnap();else mpSendInput();
 }
 function changeGear(key,armor){
+ const shield=armor>state.pendingArmor;
  if(state.phase!=='buy'||!priceSelection(state,key,armor))return false;
- syncPurchases();tone(700,.07,'sine',.04);renderShop();updateHUD();return true;
+ syncPurchases();purchaseSound(shield);renderShop();updateHUD();return true;
 }
 function buyWeapon(key){return state.pendingPrimary!==key&&changeGear(key,state.pendingArmor);}
 function buyArmor(amount){return amount>state.pendingArmor&&changeGear(state.pendingPrimary,amount);}
 function switchWeapon(key){if(!p.alive||key===p.weapon)return;p.drawTime=state.gameTime;p.weapon=key;giveWeapon(key);p.reloading=0;resetHandling();buildWeapon();updateHUD();drawSound(key);}
-function reload(){const inv=p.inventory[p.weapon],w=weapons[p.weapon];if(!p.alive||p.reloading||inv.ammo>=w.mag||inv.reserve<=0)return;p.gesture=null;p.reloading=w.reload;p.queuedUntil=-1;fireHeld=false;tone(180,.09,'square',.018);updateHUD();}
+function reload(){const inv=p.inventory[p.weapon],w=weapons[p.weapon];if(!p.alive||p.reloading||inv.ammo>=w.mag||inv.reserve<=0)return;p.gesture=null;p.reloading=w.reload;p.queuedUntil=-1;fireHeld=false;reloadCue(0);updateHUD();}
 
 function tracer(from,to,color=0xeed99c,life=.075){const mesh=new THREE.Line(new THREE.BufferGeometry().setFromPoints([from.clone(),to.clone()]),new THREE.LineBasicMaterial({color,transparent:true,opacity:.78}));scene.add(mesh);state.effects.push({mesh,life,total:life});}
 function burst(pos,color=0xdde4b7,size=.12,life=.25){const mesh=new THREE.Mesh(new THREE.IcosahedronGeometry(size,0),new THREE.MeshBasicMaterial({color,transparent:true,opacity:1}));mesh.position.copy(pos);scene.add(mesh);state.effects.push({mesh,life,total:life,expand:true});}
@@ -2691,6 +2692,7 @@ function beginDuel(a,b){
  d.saved={weapon:p.weapon,inventory:p.inventory,primary:p.primary,reloading:p.reloading};
  d.yaw=fighters[me].yaw;d.pitch=0;d.seen=[0,0];
  Object.assign(d,duelStage(actors[1-me]));
+ ultimateSound(true);
  if(me===0)p.skillCharges[3]=0;
  clearInput();state.interact=0;show('interact',false);resetHandling();
  Object.assign(p,{weapon:'arc',primary:'arc',inventory:{arc:{ammo:25,reserve:75}},reloading:0,gesture:null});
@@ -2779,7 +2781,8 @@ function duelView(dt){
    hearStep({x:fighter.x,z:fighter.z,self:index===i,arena:true},u,d.yaw);
   }
  }
- p.reloading=u.shots&&u.shots%25===0?Math.max(0,u.next-d.time):0;
+ const remaining=u.shots&&u.shots%25===0?Math.max(0,u.next-d.time):0;
+ reloadCrossings(p.reloading,remaining,2,true);p.reloading=remaining;
  p.inventory.arc.ammo=p.reloading?0:25-u.shots%25;
  poseEquipment(dt,0);updateSight();
  duelPanel.textContent='나 '+u.hp+'   ︱   '+(d.time<1?'결투 준비':d.time>=16?'한 발 승부':'균열 결투 · 1 대 1')+'   ︱   상대 '+v.hp;
@@ -2825,6 +2828,7 @@ function bindLink(owner,body){
   link.saved={weapon:p.weapon,inventory:p.inventory,primary:p.primary,reloading:p.reloading};
   resetHandling();p.gesture=null;
  }
+ if(involved())ultimateSound(false);
  if(owner===p)p.skillCharges[3]=0;
  body.f=owner.f=false;
 }
@@ -2854,7 +2858,7 @@ function linkSkill(l,i){
    for(const ally of squad(sideOf(l.owner)))ally.scan=9;
    if(l.owner===p)state.reveal=9;
    mpQueue({k:'reveal',team:sideOf(l.owner)});
-   pulseRing(V(b.x,.1,b.z),0xff86ce,35,1.5);l.charges[i]--;return;
+   pulseRing(V(b.x,.1,b.z),0xff86ce,35,1.5);l.charges[i]--;skillSound(b,i);return;
   }
  }
  const ray=linkRay(b,l.yaw,l.pitch,17,sideOf(l.owner));
@@ -2864,7 +2868,7 @@ function linkSkill(l,i){
  const thrown=['충격 수류탄','감전 볼트','바람 칼날'].includes(kind);
  const point=thrown?target:V(b.x-17*Math.sin(l.yaw),0,b.z-17*Math.cos(l.yaw));
  if(!castBotSkill(proxy,kind,point,distance(b,point)))return;
- l.charges[i]--;
+ l.charges[i]--;skillSound(b,i);
  for(const key of ['x','z','hp','vY','haste','rapid'])if(Object.hasOwn(proxy,key))b[key]=proxy[key];
  if(proxy.cast){
   const pos=V(target.x,.15,target.z),source=l.owner===p?'player':l.owner;
@@ -2917,6 +2921,7 @@ function tickLink(dt){
  const plant=!state.planted&&attacks(team)&&state.carrier===carrier&&onSite(b);
  const defuse=state.planted&&!attacks(team)&&state.spike&&distance(b,state.spike.position)<2.8&&lineOfSight(b,state.spike.position,false);
  l.progress=c.use&&!shooting&&!f&&!s&&b.grounded&&(plant||defuse)?l.progress+dt:0;
+ if(l.progress>0)spikeWork(b,plant,l.progress,dt);
  if(l.progress>=(plant?3:5)){
   l.progress=0;if(plant)plantSpike(b,team);else defuseSpike(team);return;
  }
@@ -2948,6 +2953,7 @@ function linkView(dt){
   Object.assign(p,{inventory:l.bag,primary:l.primary,weapon:l.key,drawTime:state.gameTime});
   resetHandling();p.ads=ads;buildWeapon();updateHUD();drawSound(l.key);
  }
+ reloadCrossings(p.reloading,l.loading,weapons[l.key].reload,true);
  p.reloading=l.loading;
  if(!mine)p.ads=!!b.aiming;
  updateHandling(dt);
@@ -2985,36 +2991,36 @@ function useAbility(index){
  const kind=agents[state.agent].skills[index][2];p.skillCharges[index]--;p.cooldowns[index]=index===1?12:0;
  if(kind==='안개 구체'){
   const target=getAimGround(17),mat=new THREE.MeshStandardMaterial({color:state.agent===2?0xa3a4c9:0x6faaa0,transparent:true,opacity:.88,roughness:1,side:THREE.DoubleSide,depthWrite:false});
-  const mesh=new THREE.Mesh(new THREE.SphereGeometry(4.2,24,18),mat);mesh.position.set(target.x,1.2,target.z);scene.add(mesh);state.smokes.push({...target,radius:4.2,life:13,mesh});announce('안개 구체 전개 · 13초',2);tone(220,.4,'sine',.035);
+  const mesh=new THREE.Mesh(new THREE.SphereGeometry(4.2,24,18),mat);mesh.position.set(target.x,1.2,target.z);scene.add(mesh);state.smokes.push({...target,radius:4.2,life:13,mesh});announce('안개 구체 전개 · 13초',2);
   if(mp)mpAbilityFx({k:'smoke',x:target.x,z:target.z});
  }else if(kind==='순간 가속'){
   let dx=-Math.sin(p.yaw),dz=-Math.cos(p.yaw);if(keys.has('KeyS')){dx=-dx;dz=-dz;}if(keys.has('KeyA')){dx=-Math.cos(p.yaw);dz=Math.sin(p.yaw);}if(keys.has('KeyD')){dx=Math.cos(p.yaw);dz=-Math.sin(p.yaw);}
-  for(let i=0;i<22;i++)moveBody(p,dx*.34,dz*.34);p.dash=.3;p.drift=1;camera.position.set(p.x,p.y,p.z);tone(160,.18,'sawtooth',.028);
+  for(let i=0;i<22;i++)moveBody(p,dx*.34,dz*.34);p.dash=.3;p.drift=1;camera.position.set(p.x,p.y,p.z);
  }else if(kind==='회복 팩'||kind==='광역 회복'){
   const old=p.hp;p.hp=Math.min(100,p.hp+50);if(kind==='광역 회복')for(const b of (mp?(mp.myTeam===0?state.team:state.enemy):state.team))if(b.alive&&!dueling(b)&&distance(b,p)<14)b.hp=Math.min(100,b.hp+55);
-  burst(V(p.x,.5,p.z),0xa4f3d1,1,.65);announce(kind==='광역 회복'?'아군 회복 필드 전개':`체력 +${Math.round(p.hp-old)} 회복`,2);tone(660,.25,'sine',.04);
+  burst(V(p.x,.5,p.z),0xa4f3d1,1,.65);announce(kind==='광역 회복'?'아군 회복 필드 전개':`체력 +${Math.round(p.hp-old)} 회복`,2);
   if(mp)mpAbilityFx({k:'heal',amt:50,wide:kind==='광역 회복'?1:0,x:p.x,z:p.z});
  }else if(kind==='장벽 전개'){
   const target=getAimGround(6),horizontal=Math.abs(Math.cos(p.yaw))>.7,w=horizontal?7:.65,d=horizontal?.65:7;
   const overlaps=(a,r)=>Math.abs(a.x-target.x)<w/2+r&&Math.abs(a.z-target.z)<d/2+r;
   if(blocked(target.x,target.z,.5)||colliders.some(c=>Math.abs(c.x-target.x)<(c.w+w)/2&&Math.abs(c.z-target.z)<(c.d+d)/2)||[p,...state.team,...state.enemy].some(a=>a.alive&&overlaps(a,.5))||(state.spike&&overlaps(state.spike.position,.8))){p.skillCharges[index]++;return toast('장벽을 놓을 공간이 부족합니다.');}
-  const mesh=box(target.x,1.6,target.z,w,3.2,d,state.agent===2?0x999cca:0xb0aa7b,scene);const c=collider(target.x,target.z,w,d,3.2,mesh,true);mesh.castShadow=false;mesh.updateMatrixWorld(true);state.walls.push({mesh,collider:c,life:16});buildNavigation();announce('임시 장벽 전개 · 16초',2);tone(180,.25,'triangle',.05);
+  const mesh=box(target.x,1.6,target.z,w,3.2,d,state.agent===2?0x999cca:0xb0aa7b,scene);const c=collider(target.x,target.z,w,d,3.2,mesh,true);mesh.castShadow=false;mesh.updateMatrixWorld(true);state.walls.push({mesh,collider:c,life:16});buildNavigation();announce('임시 장벽 전개 · 16초',2);
   if(mp)mpAbilityFx({k:'wall',x:target.x,z:target.z,w,d,life:16});
  }else if(kind==='충격 수류탄'){
   const target=getAimGround(19),mesh=new THREE.Mesh(new THREE.IcosahedronGeometry(.16,0),material(0xf5ae78));mesh.position.set(p.x,p.y-.2,p.z);scene.add(mesh);state.effects.push({mesh,life:1,total:1,grenade:true,start:mesh.position.clone(),target:V(target.x,.15,target.z)});announce('충격 수류탄 투척',1.2);
  }else if(kind==='정찰 펄스'){
-  state.reveal=9;announce('정찰 펄스 — 적 위치 노출 · 9초',3);comms('적의 위치를 전술 지도에 표시합니다.');pulseRing(V(p.x,.1,p.z),0xa4f3d1,35,1.5);tone(960,.4,'sine',.04);
+  state.reveal=9;announce('정찰 펄스 — 적 위치 노출 · 9초',3);comms('적의 위치를 전술 지도에 표시합니다.');pulseRing(V(p.x,.1,p.z),0xa4f3d1,35,1.5);
   if(mp)mpAbilityFx({k:'reveal',team:localTeam()});
  }else if(kind==='과부하'){
-  state.overload=10;giveWeapon(p.weapon==='knife'?p.primary:p.weapon,true);announce('과부하 — 발사 속도 증가 · 10초',3);tone(350,.5,'sawtooth',.025);
+  state.overload=10;giveWeapon(p.weapon==='knife'?p.primary:p.weapon,true);announce('과부하 — 발사 속도 증가 · 10초',3);
  }else if(kind==='상승 점프'){
-  p.vY=Math.max(p.vY,8.8);p.grounded=false;burst(V(p.x,(p.jumpY||0)+.05,p.z),0x9fe0ff,.9,.5);announce('상승 기류 — 이륙',1.2);tone(560,.28,'sine',.04);
+  p.vY=Math.max(p.vY,8.8);p.grounded=false;burst(V(p.x,(p.jumpY||0)+.05,p.z),0x9fe0ff,.9,.5);announce('상승 기류 — 이륙',1.2);
  }else if(kind==='단차 돌진'){
   let dx=-Math.sin(p.yaw),dz=-Math.cos(p.yaw);if(keys.has('KeyS')){dx=-dx;dz=-dz;}if(keys.has('KeyA')){dx=-Math.cos(p.yaw);dz=Math.sin(p.yaw);}if(keys.has('KeyD')){dx=Math.cos(p.yaw);dz=-Math.sin(p.yaw);}
-  for(let i=0;i<30;i++)moveBody(p,dx*.42,dz*.42);p.dash=.45;p.drift=1;camera.position.set(p.x,p.y,p.z);tone(210,.2,'sawtooth',.03);
+  for(let i=0;i<30;i++)moveBody(p,dx*.42,dz*.42);p.dash=.45;p.drift=1;camera.position.set(p.x,p.y,p.z);
   if(mp)mpAbilityFx({k:'slide'});
  }else if(kind==='스모크 장벽'){
-  const target=getAimGround(15);mpSmoke(target.x,target.z,3.3,5,0xdff4ff);announce('스모크 장벽 전개 · 5초',2);tone(240,.3,'sine',.03);
+  const target=getAimGround(15);mpSmoke(target.x,target.z,3.3,5,0xdff4ff);announce('스모크 장벽 전개 · 5초',2);
   if(mp)mpAbilityFx({k:'smoke',x:target.x,z:target.z,r:3.3,l:5});
  }else if(kind==='바람 칼날'){
   const target=getAimGround(22),mesh=new THREE.Mesh(new THREE.OctahedronGeometry(.19,0),material(0x9fe0ff));mesh.position.set(p.x,p.y-.05,p.z);scene.add(mesh);state.effects.push({mesh,life:.4,total:.4,bladeProj:true,start:mesh.position.clone(),target:V(target.x,.9,target.z)});announce('바람 칼날 투척',1.5);
@@ -3023,15 +3029,16 @@ function useAbility(index){
  }else if(kind==='번개 슬라이드'){
   let dx=-Math.sin(p.yaw),dz=-Math.cos(p.yaw);if(keys.has('KeyS')){dx=-dx;dz=-dz;}if(keys.has('KeyA')){dx=-Math.cos(p.yaw);dz=Math.sin(p.yaw);}if(keys.has('KeyD')){dx=Math.cos(p.yaw);dz=-Math.sin(p.yaw);}
   for(let i=0;i<26;i++){moveBody(p,dx*.4,dz*.4);if(i%3===0)state.effects.push({mesh:sparkMesh(p.x,(p.jumpY||0),p.z),life:.35,total:.35});}
-  p.dash=.4;p.drift=1;camera.position.set(p.x,p.y,p.z);tone(90,.3,'sawtooth',.05);tone(720,.12,'square',.02);
+  p.dash=.4;p.drift=1;camera.position.set(p.x,p.y,p.z);
   if(mp)mpAbilityFx({k:'slide',lit:1});
  }else if(kind==='강화 질주'){
-  state.surge=4.5;burst(V(p.x,.9,p.z),0x5fe0ff,1.1,.55);announce('강화 질주 — 이동 속도 증가 · 4.5초',2);tone(320,.3,'square',.03);
+  state.surge=4.5;burst(V(p.x,.9,p.z),0x5fe0ff,1.1,.55);announce('강화 질주 — 이동 속도 증가 · 4.5초',2);
   if(mp)mpAbilityFx({k:'surge',x:+p.x.toFixed(1),z:+p.z.toFixed(1)});
  }else if(kind==='오버드라이브'){
-  state.overdrive=12;giveWeapon(p.weapon==='knife'?p.primary:p.weapon,true);announce('오버드라이브 — 이동/연사 강화 · 12초',3);tone(620,.5,'square',.03);
+  state.overdrive=12;giveWeapon(p.weapon==='knife'?p.primary:p.weapon,true);announce('오버드라이브 — 이동/연사 강화 · 12초',3);
   if(mp)mpAbilityFx({k:'surge',x:+p.x.toFixed(1),z:+p.z.toFixed(1),nova:1});
 }
+ skillSound(p,index);
  p.gesture={start:state.gameTime,kind,duration:index===3?.84:kind==='순간 가속'?.32:.56};renderAbilities();updateHUD();
 }
 function pulseRing(pos,color,radius,life){const m=new THREE.Mesh(new THREE.RingGeometry(.95,1,64),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.8,side:THREE.DoubleSide}));m.rotation.x=-Math.PI/2;m.position.copy(pos);scene.add(m);state.effects.push({mesh:m,life,total:life,ring:radius});}
@@ -3084,11 +3091,11 @@ function plantSpike(actor,team){
  if(state.planted||state.phase!=='combat'||!onSite(actor))return;
  if(mp&&!mp.host){ // silent local prediction; the host confirms via snapshot
   state.planted=true;state.spikeTime=40;state.spikeSite=nearestSite(actor).name;state.carrier=null;state.spikeDropped=null;makeSpike(actor.x,actor.z,true);state.interact=0;return;}
- state.planted=true;state.spikeTime=40;state.spikeSite=nearestSite(actor).name;state.carrier=null;state.spikeDropped=null;makeSpike(actor.x,actor.z,true);state.interact=0;announce(`스파이크 설치 완료 — ${state.spikeSite} 지점`,4);comms(team===0?'스파이크가 활성화됐습니다. 해체를 저지하세요.':'스파이크 감지! 설치 지점으로 이동해 해체하세요.');tone(880,.3,'square',.025);if(team===0)state.credits=Math.min(9000,state.credits+300);
+ state.planted=true;state.spikeTime=40;state.spikeSite=nearestSite(actor).name;state.carrier=null;state.spikeDropped=null;makeSpike(actor.x,actor.z,true);state.interact=0;announce(`스파이크 설치 완료 — ${state.spikeSite} 지점`,4);comms(team===0?'스파이크가 활성화됐습니다. 해체를 저지하세요.':'스파이크 감지! 설치 지점으로 이동해 해체하세요.');spikeComplete(true);if(team===0)state.credits=Math.min(9000,state.credits+300);
  if(mp&&mp.host)mpQueue({k:'plant',site:state.spikeSite,x:actor.x,z:actor.z,team});
  for(const b of [...state.team,...state.enemy]){b.path=[];b.repath=0;b.progress=0;}updateHUD();
 }
-function defuseSpike(team){if(!state.planted||state.phase!=='combat')return;if(mp&&!mp.host)return;state.planted=false;state.interact=0;if(mp&&mp.host)mpQueue({k:'defuse',team});pulseRing(state.spike.position.clone().add(V(0,.08,0)),0xa4f3d1,15,.7);finishRound(team,'스파이크 해체 완료');}
+function defuseSpike(team){if(!state.planted||state.phase!=='combat')return;if(mp&&!mp.host)return;state.planted=false;state.interact=0;spikeComplete(false);if(mp&&mp.host)mpQueue({k:'defuse',team});pulseRing(state.spike.position.clone().add(V(0,.08,0)),0xa4f3d1,15,.7);finishRound(team,'스파이크 해체 완료');}
 function nearestSite(actor){return distance(actor,sites[0])<distance(actor,sites[1])?sites[0]:sites[1];}
 function onSite(actor){return sites.some(s=>Math.abs(actor.x-s.x)<8.5&&Math.abs(actor.z-s.z)<6.5);}
 function updateInteraction(dt){
@@ -3100,7 +3107,7 @@ function updateInteraction(dt){
  }else if(!attacks()&&state.planted&&state.spike&&distance(p,state.spike.position)<2.8&&lineOfSight(p,state.spike.position,false)){mode='defuse';required=5;label='스파이크 해체';}
  if(!mode){show('interact',false);state.interact=0;state.interactMode='';return;}
  show('interact');$('interact-label').textContent=label;
- if(keys.has('KeyF')&&p.moving<.2&&p.grounded&&!fireHeld){if(state.interactMode!==mode)state.interact=0;state.interact+=dt;state.interactMode=mode;p.ads=false;if(state.interact>=required){if(mode==='plant')plantSpike(p,localTeam());else defuseSpike(localTeam());show('interact',false);}}
+ if(keys.has('KeyF')&&p.moving<.2&&p.grounded&&!fireHeld){if(state.interactMode!==mode)state.interact=0;state.interact+=dt;spikeWork(p,mode==='plant',state.interact,dt);state.interactMode=mode;p.ads=false;if(state.interact>=required){if(mode==='plant')plantSpike(p,localTeam());else defuseSpike(localTeam());show('interact',false);}}
  else state.interact=0;
  $('interact-progress').style.width=`${Math.min(100,state.interact/required*100)}%`;
 }
@@ -3226,7 +3233,7 @@ function botSkill(b,dt,priority){
  slots.sort((a,c)=>rank(a)-rank(c));
  for(const i of slots){
   if(!castBotSkill(b,skills[i][2],target,range))continue;
-  b.charges[i]--;
+  b.charges[i]--;skillSound(b,i);
   b.skillDelay=rand(2.5,4);
   b.fireAt=Math.max(b.fireAt,.45);
   break;
@@ -3349,8 +3356,8 @@ function updateBots(dt){
    const stop=attack?state.carrier===b&&!state.planted&&onSite(b):state.planted&&distance(b,state.spike.position)<2.4&&lineOfSight(b,state.spike.position,false);
    const node=b.path[b.pathAt] || (b.goal&&distance(b,b.goal)<3?b.goal:null);if(node&&!stop){const dx=node.x-b.x,dz=node.z-b.z,d=Math.hypot(dx,dz);if(d<.35)b.pathAt++;else{b.yaw=Math.atan2(-dx,-dz);moveBody(b,dx/d*3.8*dt*pace*(b.stun>0?.15:1),dz/d*3.8*dt*pace*(b.stun>0?.15:1));}}
    if(state.spikeDropped&&attack&&distance(b,state.spikeDropped)<1.7&&lineOfSight(b,state.spikeDropped,false)){state.carrier=b;state.spikeDropped=null;if(state.spike){retire(state.spike);state.spike=null;}}
-   if(stop&&attack){b.progress+=dt;if(b.progress>=3)plantSpike(b,b.team);}
-   else if(stop&&!attack){b.progress+=dt;if(b.progress>=5)defuseSpike(b.team);}
+   if(stop&&attack){b.progress+=dt;spikeWork(b,true,b.progress,dt);if(b.progress>=3)plantSpike(b,b.team);}
+   else if(stop&&!attack){b.progress+=dt;spikeWork(b,false,b.progress,dt);if(b.progress>=5)defuseSpike(b.team);}
    else b.progress=0;
   }
   animateBot(b,dt);
@@ -3401,11 +3408,10 @@ function updatePlayer(dt){
  if(p.reloading>0){
   const inv=p.inventory[p.weapon],w=weapons[p.weapon],before=p.reloading;
   p.reloading=Math.max(0,before-dt);
-  if(before>w.reload*.78&&p.reloading<=w.reload*.78)tone(285,.051,'triangle',.034);
-  if(before>w.reload*.31&&p.reloading<=w.reload*.31)tone(520,.064,'square',.018);
+  reloadCrossings(before,p.reloading,w.reload);
   if(!p.reloading){
    const amount=Math.min(w.mag-inv.ammo,inv.reserve);
-   inv.ammo+=amount;inv.reserve-=amount;tone(330,.07,'triangle',.025);updateHUD();
+   inv.ammo+=amount;inv.reserve-=amount;updateHUD();
   }
  }
  if((fireHeld||p.queuedUntil>=state.gameTime)&&canControl())fire(dt);
@@ -3766,12 +3772,14 @@ function checkCountdown(){
  low.type='lowpass';low.frequency.value=3450;
  gain.gain.value=1.15;
  source.connect(filter);filter.connect(low);low.connect(gain);gain.connect(gate);gate.connect(outputBus());
- burstSound(4800,1450,.095,.17,0,.27,'bandpass',gate);
- burstSound(2200,4300,.085,.105,0,.321,'bandpass',gate);
- burstSound(3900,850,.066,.14,0,.368,'bandpass',gate);
+ burstSound(4800,1450,.27,.31,0,.27,'bandpass',gate);
+ burstSound(2200,4300,.26,.22,0,.375,'bandpass',gate);
+ burstSound(5200,1600,.21,.28,0,.485,'bandpass',gate);
+ burstSound(2600,4500,.18,.23,0,.585,'bandpass',gate);
+ burstSound(3900,850,.13,.26,0,.68,'bandpass',gate);
  countdownSource=source;
  source.onended=()=>{gate.disconnect();if(countdownSource===source)countdownSource=null;};
- source.start(audio.currentTime+.45);
+ source.start(audio.currentTime+.85);
 }
 function stopCountdown(){
  if(countdownSource){countdownSource.stop();countdownSource=null;}
@@ -3849,6 +3857,109 @@ function gunshot(type,atten=1,pan=0){
  if(type!=='bot')burstSound(5600,2200,.055,v*.38,pan,.035,'bandpass');
  if(type==='scatter')burstSound(2350,730,.16,v*.53,pan,.35,'bandpass');
 }
+function reloadCrossings(before,after,duration,local=false){
+ if(!duration||before===after)return;
+ if(after>before){reloadCue(0,local);return;}
+ if(before>duration*.39&&after<=duration*.39)reloadCue(1,local);
+ if(before>0&&!after)reloadCue(2,local);
+}
+function reloadCue(stage,local=false){
+ const ev={k:'reload',stage,key:p.weapon,x:p.x,z:p.z,sid:mp?.selfId};
+ reloadSound(ev,true);
+ if(!local&&mp)mpAbilityFx(ev);
+}
+function reloadSound(ev,self=false){
+ if(!self&&dueling(p))return;
+ const q=self?{vol:1,pan:0}:hearPosition(ev.x,ev.z,14);
+ if(!q)return;
+ const {vol:v,pan}=q,weight=ev.key==='side'?1.35:ev.key==='long'||ev.key==='scatter'?.78:1;
+ if(ev.stage===0){
+  burstSound(4600*weight,930,.09,.135*v,pan,0,'bandpass');
+  burstSound(1950,410,.16,.081*v,pan,.047);
+  synth(360*weight,118,.073,'triangle',.045*v,pan);
+ }else if(ev.stage===1){
+  burstSound(730,350,.125,.235*v,pan);
+  burstSound(3600*weight,1900,.075,.15*v,pan,.022,'bandpass');
+  synth(183*weight,69,.11,'triangle',.072*v,pan);
+ }else{
+  burstSound(1800,5250,.082,.105*v,pan,0,'bandpass');
+  burstSound(4500*weight,650,.09,.18*v,pan,.058);
+  synth(490*weight,180,.067,'triangle',.044*v,pan,.059);
+ }
+}
+function purchaseSound(armor){
+ if(armor){
+  burstSound(1200,280,.16,.15);
+  synth(320,1150,.22,'sine',.055);
+  synth(1020,1830,.16,'triangle',.032,0,.085);
+ }else{
+  burstSound(4800,980,.07,.16,0,0,'bandpass');
+  burstSound(2300,460,.105,.15,0,.064);
+  synth(220,82,.09,'triangle',.06,0,.06);
+ }
+}
+function spikeComplete(plant){
+ burstSound(plant?1700:3800,270,.26,.12);
+ synth(plant?290:1550,plant?1250:265,.36,'triangle',.068);
+ synth(plant?1080:640,plant?1080:160,.18,'sine',.044,0,.18);
+}
+// Host emits short contacts on progress crossings. Releasing F stops future pulses.
+function spikeWork(actor,plant,progress,dt){
+ const beat=Math.floor(progress/.55);
+ if(progress>dt&&beat===Math.floor((progress-dt)/.55))return;
+ const ev={k:'work',x:actor.x,z:actor.z,plant,beat,sid:mp?netKey(actor):null};
+ if(!mp||mp.host)mpQueue(ev);
+ playAction(ev);
+}
+function skillSound(actor,index){
+ const ev={k:'cast',agent:agentOf(actor),index,x:actor.x,z:actor.z,sid:mp?netKey(actor):null};
+ playAction(ev);
+ if(mp&&!mp.host)mp.outFx.push({k:'cast',index});
+ else mpQueue(ev);
+}
+function playAction(ev){
+ if(!audio||!state.sound||dueling(p))return;
+ const q=hearPosition(ev.x,ev.z,ev.k==='work'?32:23);
+ if(!q)return;
+ const v=q.vol,pan=q.pan;
+ if(ev.k==='work'){
+  const start=ev.beat===0;
+  burstSound(ev.plant?2400:4700,650,start?.14:.065,(start?.18:.09)*v,pan,0,'bandpass');
+  const hz=ev.plant?440+ev.beat*85:1550-ev.beat*90;
+  synth(hz,hz*.85,.105,'sine',.055*v,pan,.032);
+  if(start)synth(ev.plant?230:980,ev.plant?85:1350,.18,'triangle',.06*v,pan);
+  return;
+ }
+ const kind=agents[ev.agent]?.skills[ev.index]?.[2];
+ switch(kind){
+  case '안개 구체':case '스모크 장벽':
+   burstSound(4600,420,.57,.12*v,pan);break;
+  case '순간 가속':case '단차 돌진':case '번개 슬라이드':case '강화 질주':case '상승 점프':
+   burstSound(680,5400,.32,.15*v,pan,0,'bandpass');
+   synth(130,kind==='상승 점프'?710:315,.19,'triangle',.042*v,pan);break;
+  case '회복 팩':case '광역 회복':
+   synth(490,1070,.36,'sine',.053*v,pan);
+   burstSound(4600,2100,.46,.045*v,pan,.03,'bandpass');break;
+  case '장벽 전개':
+   burstSound(1800,160,.34,.2*v,pan);
+   synth(155,52,.25,'triangle',.095*v,pan);break;
+  case '정찰 펄스':
+   synth(890,1580,.32,'sine',.053*v,pan);
+   synth(890,1580,.27,'sine',.024*v,pan,.16);break;
+  case '충격 수류탄':case '바람 칼날':
+   burstSound(5300,640,.21,.13*v,pan,0,'bandpass');
+   synth(1420,410,.12,'triangle',.038*v,pan);break;
+  case '감전 볼트':case '과부하':case '오버드라이브':
+   for(let j=0;j<3;j++)burstSound(6200,1250,.12,.125*v,pan,j*.055,'bandpass');
+   synth(180,830,.24,'sawtooth',.025*v,pan);break;
+ }
+}
+function ultimateSound(rift){
+ burstSound(rift?5300:650,rift?320:4100,.48,.15,0,0,'bandpass');
+ synth(rift?410:95,rift?53:520,.45,'triangle',.087);
+ synth(rift?1850:680,rift?650:1560,.32,'sine',.034,0,.08);
+}
+
 function drawSound(key){
  if(key==='knife'){
   burstSound(950,6800,.19,.078,0,0,'bandpass');
@@ -4180,6 +4291,11 @@ function mpApplyHit(hit,shooter){
 }
 function mpApplyClientFx(f,h){
  if(!f||typeof f!=='object')return;
+ if(f.k==='reload'&&[0,1,2].includes(f.stage)){
+  const ev={k:'reload',stage:f.stage,key:f.key,x:h.x,z:h.z,sid:h.mpId};
+  reloadSound(ev);mpQueue(ev);return;
+ }
+ if(f.k==='cast'&&Number.isInteger(f.index)&&f.index>=0&&f.index<4){skillSound(h,f.index);return;}
  if(f.k==='smoke'){mpAddSmoke(f);mpQueue({...f,sid:h.mpId});}
  else if(f.k==='wall'){mpAddWall(f);mpQueue({...f,sid:h.mpId});}
  else if(f.k==='g'){mpBlastVisual(V(f.x,.15,f.z));if(!f.protected)mpGrenadeDamage(V(f.x,.15,f.z),h);mpQueue({...f,sid:h.mpId});}
@@ -4217,9 +4333,9 @@ function mpNetHumans(dt){ // host-side spike handling for remote humans
   const attack=(h.team===0)===state.attacking;
   if(attack&&!state.planted){
    if(state.spikeDropped&&distance(h,state.spikeDropped)<2&&lineOfSight(h,state.spikeDropped,false)){state.carrier=h;state.spikeDropped=null;if(state.spike){retire(state.spike);state.spike=null;}}
-   if(state.carrier===h&&onSite(h)){if(h.f&&h.speed<2){h.plant+=dt;if(h.plant>=3)plantSpike(h,h.team);}else h.plant=0;}
+   if(state.carrier===h&&onSite(h)){if(h.f&&h.speed<2){h.plant+=dt;spikeWork(h,true,h.plant,dt);if(h.plant>=3)plantSpike(h,h.team);}else h.plant=0;}
   }else if(!attack&&state.planted&&state.spike){
-   if(distance(h,state.spike.position)<2.8&&lineOfSight(h,state.spike.position,false)){if(h.f){h.defuse+=dt;if(h.defuse>=5)defuseSpike(h.team);}else h.defuse=0;}
+   if(distance(h,state.spike.position)<2.8&&lineOfSight(h,state.spike.position,false)){if(h.f){h.defuse+=dt;spikeWork(h,false,h.defuse,dt);if(h.defuse>=5)defuseSpike(h.team);}else h.defuse=0;}
   }
  }
 }
@@ -4399,6 +4515,8 @@ function mpApplyEvents(events){
  for(const ev of events||[]){
   if(!ev||ev.k==null)continue;
   if(ev.sid===mp.selfId&&['smoke','wall','g','bolt','blade','slide','surge','shot','reveal'].includes(ev.k))continue; // own local prediction already ran
+  if(ev.k==='reload'){if(ev.sid!==mp.selfId)reloadSound(ev);continue;}
+  if(ev.k==='cast'||ev.k==='work'){if(ev.sid!==mp.selfId||link?.body===p)playAction(ev);continue;}
   if(ev.k==='confirmed'&&ev.sid===mp.selfId&&ev.n===state.round){
    if(ev.z!=='melee')recordHit(ev.z,ev.loss);
    const actor=mp.byId.get(ev.id);
@@ -4419,8 +4537,8 @@ function mpApplyEvents(events){
    distantShot(from,ev.w);
   }else if(ev.k==='plant'){
    if(!state.planted&&state.phase==='combat'){state.planted=true;state.spikeTime=40;state.spikeSite=ev.site;state.carrier=null;makeSpike(ev.x,ev.z,true);}
-   announce(`스파이크 설치 완료 — ${ev.site} 지점`,4);comms(isAlly(ev.team)?'스파이크가 활성화됐습니다. 해체를 저지하세요.':'스파이크 감지! 설치 지점으로 이동해 해체하세요.');tone(880,.3,'square',.025);
-  }else if(ev.k==='defuse'){announce('스파이크 해체',3);tone(700,.25,'sine',.04);}
+   announce(`스파이크 설치 완료 — ${ev.site} 지점`,4);comms(isAlly(ev.team)?'스파이크가 활성화됐습니다. 해체를 저지하세요.':'스파이크 감지! 설치 지점으로 이동해 해체하세요.');spikeComplete(true);
+  }else if(ev.k==='defuse'){announce('스파이크 해체',3);spikeComplete(false);}
   else if(ev.k==='botWarn'||ev.k==='botHeal')botCue(ev);
   else if(ev.k==='smoke')mpAddSmoke(ev);
   else if(ev.k==='wall')mpAddWall(ev);
